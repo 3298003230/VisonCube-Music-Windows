@@ -26,20 +26,10 @@ import { restoreSession } from './features/auth/state'
 // import { bubbleCursor } from './utils/cursor-effects/bubbleCursor'
 
 import './worker'
-import { saveViewPrevState } from './utils/data'
 
 // sync(store, router)
 
 performance.mark('startup:entry')
-
-router.afterEach((to) => {
-  if (to.path != '/songList/detail') {
-    saveViewPrevState({
-      url: to.path,
-      query: { ...to.query },
-    })
-  }
-})
 
 performance.mark('startup:get-setting:start')
 void getSetting().then(setting => {

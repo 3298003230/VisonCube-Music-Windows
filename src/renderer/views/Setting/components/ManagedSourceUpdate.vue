@@ -9,7 +9,8 @@ import { computed, ref } from '@common/utils/vueTools'
 import { useI18n } from '@root/lang'
 import { dialog } from '@renderer/plugins/Dialog'
 import { setUserApi } from '@renderer/core/apiSource'
-import { MANAGED_USER_API_ID } from '@common/musicSource'
+import { getManagedUserApiId, isManagedUserApiId, MANAGED_USER_API_ID } from '@common/musicSource'
+import { appSetting } from '@renderer/store/setting'
 import { managedSourceStatus, updateManagedSource } from '@renderer/features/musicSource/managedSource'
 import { authSession } from '@renderer/features/auth/state'
 import { userApi } from '@renderer/store'
@@ -32,7 +33,11 @@ export default {
       try {
         const manifest = await updateManagedSource()
         if (authSession.value?.user.id !== userId) throw new Error('登录状态已变化，请重新更新音源')
-        await setUserApi(MANAGED_USER_API_ID, true)
+        const selectedId = appSetting['common.apiSource']
+        const activeId = isManagedUserApiId(selectedId) && userApi.list.some(api => api.id == selectedId)
+          ? selectedId
+          : userApi.list.find(api => isManagedUserApiId(api.id))?.id ?? getManagedUserApiId(manifest.source_id, manifest.order)
+        await setUserApi(activeId || MANAGED_USER_API_ID, true)
         if (!await window.lx.apiInitPromise[0]) throw new Error(userApi.message ? userApi.message : t('setting__basic_source_update_failed'))
         if (authSession.value?.user.id !== userId) throw new Error('登录状态已变化，请重新更新音源')
         managedSourceStatus.value = { phase: 'ready', manifest }

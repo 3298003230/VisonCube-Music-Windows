@@ -1,0 +1,3 @@
+[失败] 找不到 PowerShell 7.4 或更新版本，发布工具无法启动。
+可把 pwsh.exe 加入 PATH，或在 launcher/pwsh.local.txt 填写现有 pwsh.exe 的完整路径。
+双击运行时，按任意键关闭窗口。

@@ -128,6 +128,10 @@ export class AppEvent extends Event {
     this.emit('playerDeviceChanged')
   }
 
+  playerOutputChanged() {
+    this.emit('playerOutputChanged')
+  }
+
   // 激活进度条动画事件
   activePlayProgressTransition() {
     this.emit('activePlayProgressTransition')

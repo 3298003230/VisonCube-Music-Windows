@@ -40,17 +40,22 @@ export default () => {
   }
   const setMediaDevice = async(deviceId: string, label: string) => {
     prevDeviceLabel = label
-    // console.log(device)
-    setMediaDeviceId(deviceId).then(() => {
-      prevDeviceId = deviceId
-      saveMediaDeviceId(deviceId)
-    }).catch((err: any) => {
-      console.log(err)
-      setMediaDeviceId('default').finally(() => {
-        prevDeviceId = 'default'
-        saveMediaDeviceId('default')
-      })
-    })
+    let outputId = deviceId
+    try {
+      await setMediaDeviceId(outputId)
+    } catch (error) {
+      console.log(error)
+      outputId = 'default'
+      try {
+        await setMediaDeviceId(outputId)
+      } catch (fallbackError) {
+        console.log(fallbackError)
+        return
+      }
+    }
+    prevDeviceId = outputId
+    saveMediaDeviceId(outputId)
+    window.app_event.playerOutputChanged()
   }
 
   const handleDeviceChange = (label: string) => {
@@ -72,8 +77,12 @@ export default () => {
 
     handleDeviceChange(device.label)
 
-    if (device.deviceId == mediaDeviceId) prevDeviceLabel = device.label
-    else void setMediaDevice(device.deviceId, device.label)
+    if (device.deviceId == mediaDeviceId) {
+      prevDeviceLabel = device.label
+      window.app_event.playerOutputChanged()
+    } else {
+      await setMediaDevice(device.deviceId, device.label)
+    }
   }
 
   watch(() => appSetting['player.mediaDeviceId'], (id) => {

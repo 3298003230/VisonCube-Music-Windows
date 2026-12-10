@@ -33,6 +33,7 @@ import { readFile } from '@common/utils/nodejs'
 import apiSourceInfo from '@renderer/utils/musicSdk/api-source-info'
 import { userApi } from '@renderer/store'
 import { appSetting, updateSetting } from '@renderer/store/setting'
+import { isManagedUserApiId } from '@common/musicSource'
 import { computed, ref } from '@common/utils/vueTools'
 import { dialog } from '@renderer/plugins/Dialog'
 
@@ -99,7 +100,10 @@ export default {
       const api = this.apiList[index]
       if (!api) return
       if (appSetting['common.apiSource'] == api.id) {
-        let backApi = apiSourceInfo.find(api => !api.disabled)
+        let backApi = isManagedUserApiId(api.id)
+          ? userApi.list.find(item => item.id != api.id && isManagedUserApiId(item.id))
+          : undefined
+        if (!backApi) backApi = apiSourceInfo.find(api => !api.disabled)
         if (!backApi) backApi = userApi.list[0]
         updateSetting({ 'common.apiSource': backApi?.id ?? '' })
       }

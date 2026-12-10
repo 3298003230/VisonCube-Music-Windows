@@ -418,7 +418,7 @@ export const setLoopPlay = (isLoop: boolean) => {
 }
 
 export const getPlaybackRate = (): number => {
-  return audio?.defaultPlaybackRate ?? 1
+  return audio?.playbackRate ?? 1
 }
 
 export const setPlaybackRate = (rate: number) => {
@@ -468,6 +468,15 @@ export const getDuration = () => {
 // }
 
 type Noop = () => void
+
+export const onMediaPositionChanged = (callback: Noop) => {
+  const player = audio
+  const events = ['seeked', 'ratechange', 'durationchange'] as const
+  for (const event of events) player?.addEventListener(event, callback)
+  return () => {
+    for (const event of events) player?.removeEventListener(event, callback)
+  }
+}
 
 export const onPlaying = (callback: Noop) => {
   if (!audio) throw new Error('audio not defined')
