@@ -12,7 +12,6 @@ import {
   getSongListSetting as getSongListSettingFromData,
   saveLeaderboardSetting as saveLeaderboardSettingFromData,
   getLeaderboardSetting as getLeaderboardSettingFromData,
-  saveViewPrevState as saveViewPrevStateFromData,
 } from '@renderer/utils/ipc'
 import { throttle } from '@common/utils'
 import { type DEFAULT_SETTING, LIST_IDS } from '@common/constants'
@@ -38,9 +37,6 @@ const saveSongListSettingThrottle = throttle(() => {
 }, 1000)
 const saveLeaderboardSettingThrottle = throttle(() => {
   saveLeaderboardSettingFromData(leaderboardSetting)
-}, 1000)
-const saveViewPrevStateThrottle = throttle((state) => {
-  saveViewPrevStateFromData(state)
 }, 1000)
 
 const initPosition = async() => {
@@ -183,6 +179,3 @@ export const setLeaderboardSetting = async(setting: Partial<typeof DEFAULT_SETTI
   saveLeaderboardSettingThrottle()
 }
 
-export const saveViewPrevState = (state: typeof DEFAULT_SETTING['viewPrevState']) => {
-  saveViewPrevStateThrottle(state)
-}

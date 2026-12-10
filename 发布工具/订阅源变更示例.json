@@ -1,0 +1,18 @@
+[
+  {
+    "operation": "update",
+    "source_id": "existing-source-id",
+    "version": "1.2.0",
+    "script": "./sources/local-source.js"
+  },
+  {
+    "operation": "remove",
+    "source_id": "old-source-id"
+  },
+  {
+    "operation": "add",
+    "source_id": "new-source-id",
+    "name": "新音源",
+    "url": "https://example.com/raw/source.js"
+  }
+]

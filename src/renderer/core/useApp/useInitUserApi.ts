@@ -6,7 +6,8 @@ import { qualityList, userApi } from '@renderer/store'
 import { appSetting } from '@renderer/store/setting'
 import { dialog } from '@renderer/plugins/Dialog'
 import { getActiveUserApiId, setUserApi } from '@renderer/core/apiSource'
-import { hydrateManagedSource, managedSourceStatus, MANAGED_USER_API_ID } from '@renderer/features/musicSource/managedSource'
+import { hydrateManagedSource, managedSourceStatus } from '@renderer/features/musicSource/managedSource'
+import { isManagedUserApiId } from '@common/musicSource'
 
 const sendUserApiRequest: typeof sendUserApiRequestRemote = async(data) => {
   let stop: () => void
@@ -132,7 +133,7 @@ export default () => {
         userApi.apis = apis
       }
     } else {
-      if (message && !(apiInfo.id == MANAGED_USER_API_ID && managedSourceStatus.value.phase == 'updating')) {
+      if (message && !(isManagedUserApiId(apiInfo.id) && managedSourceStatus.value.phase == 'updating')) {
         void dialog({
           message: `${t('user_api__init_failed_alert', { name: apiInfo.name })}\n${message}`,
           selection: true,

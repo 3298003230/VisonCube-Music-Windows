@@ -2,7 +2,7 @@ import { userApis as defaultUserApis } from './config'
 import { STORE_NAMES } from '@common/constants'
 import getStore from '@main/utils/store'
 import zlib from 'node:zlib'
-import { MANAGED_USER_API_ID } from '@common/musicSource'
+import { isManagedUserApiId, MANAGED_USER_API_ID } from '@common/musicSource'
 
 let userApis: LX.UserApi.UserApiInfo[] | null
 let scripts = new Map<string, string>()
@@ -152,34 +152,70 @@ export const getScript = async(id: string) => {
   return inflateScript(scripts.get(id) ?? '')
 }
 
-export const upsertManagedApi = async(script: string, manifest: { name: string, version: string }) => {
+export const upsertManagedApi = async(script: string, manifest: { name: string, version: string }, id: string = MANAGED_USER_API_ID) => {
   const scriptInfo = parseScriptInfo(script)
   const compressedScript = await deflateScript(script)
   userApis ??= getUserApis()
   const apiInfo: LX.UserApi.UserApiInfo = {
-    id: MANAGED_USER_API_ID,
+    id,
     ...scriptInfo,
     name: manifest.name || scriptInfo.name,
     version: manifest.version || scriptInfo.version,
     allowShowUpdateAlert: false,
   }
-  const index = userApis.findIndex(api => api.id == MANAGED_USER_API_ID)
+  const index = userApis.findIndex(api => api.id == id)
   // 内容和元数据均未变化时保留已有记录，避免每次恢复缓存都同步写盘。
-  if (index >= 0 && scripts.get(MANAGED_USER_API_ID) === compressedScript && JSON.stringify(userApis[index]) === JSON.stringify(apiInfo)) {
+  if (index >= 0 && scripts.get(id) === compressedScript && JSON.stringify(userApis[index]) === JSON.stringify(apiInfo)) {
     return userApis[index]
   }
   if (index >= 0) userApis.splice(index, 1, apiInfo)
   else userApis.push(apiInfo)
-  scripts.set(MANAGED_USER_API_ID, compressedScript)
+  scripts.set(id, compressedScript)
   saveData()
   return apiInfo
 }
 
-export const removeManagedApi = () => {
-  if (!userApis) return
-  const index = userApis.findIndex(api => api.id == MANAGED_USER_API_ID)
-  if (index < 0 && !scripts.has(MANAGED_USER_API_ID)) return
-  if (index >= 0) userApis.splice(index, 1)
-  scripts.delete(MANAGED_USER_API_ID)
+export const upsertManagedApis = async(entries: Array<{ id: string, script: string, manifest: { name: string, version: string } }>) => {
+  userApis ??= getUserApis()
+  const managedIds = new Set(entries.map(entry => entry.id))
+  for (const api of userApis) {
+    if (isManagedUserApiId(api.id) && !managedIds.has(api.id)) scripts.delete(api.id)
+  }
+  const ordinaryApis = userApis.filter(api => !isManagedUserApiId(api.id))
+  const managedApis: LX.UserApi.UserApiInfo[] = []
+  for (const entry of entries) {
+    const scriptInfo = parseScriptInfo(entry.script)
+    const compressedScript = await deflateScript(entry.script)
+    managedApis.push({
+      id: entry.id,
+      ...scriptInfo,
+      name: entry.manifest.name || scriptInfo.name,
+      version: entry.manifest.version || scriptInfo.version,
+      allowShowUpdateAlert: false,
+    })
+    scripts.set(entry.id, compressedScript)
+  }
+  userApis = [...ordinaryApis, ...managedApis]
   saveData()
+  return getUserApis()
+}
+
+export const removeManagedApi = (id: string = MANAGED_USER_API_ID) => {
+  if (!userApis) return
+  const index = userApis.findIndex(api => api.id == id)
+  if (index < 0 && !scripts.has(id)) return
+  if (index >= 0) userApis.splice(index, 1)
+  scripts.delete(id)
+  saveData()
+}
+
+export const removeManagedApis = (ids?: string[]) => {
+  if (!userApis) return
+  const idsToRemove = new Set(ids ?? userApis.filter(api => isManagedUserApiId(api.id)).map(api => api.id))
+  userApis = userApis.filter(api => {
+    if (!idsToRemove.has(api.id)) return true
+    scripts.delete(api.id)
+    return false
+  })
+  if (idsToRemove.size) saveData()
 }

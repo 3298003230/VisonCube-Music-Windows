@@ -3,22 +3,15 @@ import { AUTH_REQUEST_TIMEOUT_MS, AUTH_SERVER_URL } from '@renderer/features/aut
 import { authSession } from '@renderer/features/auth/state'
 import { userApi } from '@renderer/store'
 import { installManagedSource as installManagedSourceRemote, hydrateManagedSource as hydrateManagedSourceRemote } from '@renderer/utils/ipc'
-import { MANAGED_USER_API_ID } from '@common/musicSource'
+import { getManagedSourceEntries, MANAGED_USER_API_ID, type ManagedSourceBundleManifest } from '@common/musicSource'
 
-export interface MusicSourceManifest {
-  schema_version: number
+interface MusicSourceScript {
   source_id: string
-  name: string
-  version: string
-  revision: number
-  content_url: string
-  sha256: string
-  max_size: number
-  updated_at: string
+  script: string
 }
 
 export type ManagedSourcePhase = 'idle' | 'updating' | 'ready' | 'error'
-export const managedSourceStatus = ref<{ phase: ManagedSourcePhase, manifest?: MusicSourceManifest, message?: string }>({ phase: 'idle' })
+export const managedSourceStatus = ref<{ phase: ManagedSourcePhase, manifest?: ManagedSourceBundleManifest, message?: string }>({ phase: 'idle' })
 
 const request = async(url: string, token: string, accept: string) => {
   const controller = new AbortController()
@@ -56,15 +49,16 @@ export const updateManagedSource = async() => {
   const isCurrentSession = () => authSession.value?.user.id === session.user.id && authSession.value?.token === session.token
   managedSourceStatus.value = { phase: 'updating' }
   try {
-    const manifestResponse = await request(`${AUTH_SERVER_URL}/api/music-source`, session.token, 'application/json')
-    const manifest = await manifestResponse.json() as MusicSourceManifest
-    if (manifest.schema_version !== 1 || !manifest.source_id || !manifest.content_url || !manifest.sha256 || !manifest.max_size) {
-      throw new Error('服务器返回的音源清单无效')
+    const manifestResponse = await request(`${AUTH_SERVER_URL}/api/music-sources`, session.token, 'application/json')
+    const manifest = await manifestResponse.json() as ManagedSourceBundleManifest
+    const entries = getManagedSourceEntries(manifest)
+    const scripts: MusicSourceScript[] = []
+    for (const entry of entries) {
+      const contentResponse = await request(entry.content_url, session.token, 'application/javascript')
+      scripts.push({ source_id: entry.source_id, script: await contentResponse.text() })
     }
-    const contentResponse = await request(manifest.content_url, session.token, 'application/javascript')
-    const script = await contentResponse.text()
     if (!isCurrentSession()) throw new Error('登录状态已变化，请重新更新音源')
-    const list = await installManagedSourceRemote({ userId: session.user.id, manifest, script }) as LX.UserApi.UserApiInfo[]
+    const list = await installManagedSourceRemote({ userId: session.user.id, manifest, script: scripts.length == 1 ? scripts[0].script : undefined, scripts: scripts.length > 1 ? scripts : undefined }) as LX.UserApi.UserApiInfo[]
     if (!isCurrentSession()) throw new Error('登录状态已变化，请重新更新音源')
     userApi.list = list
     return manifest

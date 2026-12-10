@@ -293,16 +293,6 @@ export const saveSearchSetting = (setting: typeof DEFAULT_SETTING['search']) => 
 export const getSearchSetting = async() => {
   return (await rendererInvoke<string, typeof DEFAULT_SETTING['search']>(WIN_MAIN_RENDERER_EVENT_NAME.get_data, DATA_KEYS.searchSetting)) ?? { ...DEFAULT_SETTING.search }
 }
-export const saveViewPrevState = (state: typeof DEFAULT_SETTING['viewPrevState']) => {
-  rendererSend(WIN_MAIN_RENDERER_EVENT_NAME.save_data, {
-    path: DATA_KEYS.viewPrevState,
-    data: state,
-  })
-}
-export const getViewPrevState = async() => {
-  return (await rendererInvoke<string, typeof DEFAULT_SETTING['viewPrevState']>(WIN_MAIN_RENDERER_EVENT_NAME.get_data, DATA_KEYS.viewPrevState)) ?? { ...DEFAULT_SETTING.viewPrevState }
-}
-
 export const getData = async<T>(path: string) => {
   return rendererInvoke<string, T | null>(WIN_MAIN_RENDERER_EVENT_NAME.get_data, path)
 }

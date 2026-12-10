@@ -9,7 +9,15 @@ export const authSession = ref<AuthSession | null>(null)
 export const authReady = ref(false)
 export const authUser = computed<AuthUser | null>(() => authSession.value?.user ?? null)
 
-const persistSession = (session: AuthSession) => {
+let sessionGeneration = 0
+
+const assertCurrentSession = (generation: number) => {
+  if (generation !== sessionGeneration) throw new authApi.AuthApiError(409, '登录会话已变化，请重试')
+}
+
+const persistSession = (session: AuthSession, generation: number) => {
+  assertCurrentSession(generation)
+  sessionGeneration++
   authSession.value = session
   saveSession(session)
   updateMusicCloudSyncSession(session)
@@ -18,39 +26,57 @@ const persistSession = (session: AuthSession) => {
 
 export const restoreSession = async() => {
   performance.mark('startup:session-restore:start')
+  const generation = sessionGeneration
   try {
     const session = await loadSession()
+    if (generation !== sessionGeneration) return
     if (session && isSessionUsable(session)) {
       authSession.value = session
     } else if (session) {
       clearSession()
     }
   } catch {
-    clearSession()
+    if (generation === sessionGeneration) clearSession()
   } finally {
     authReady.value = true
     performance.mark('startup:session-restore:end')
   }
 }
 
-export const login = async(credentials: PasswordCredentials) => persistSession(await authApi.login(credentials))
+export const login = async(credentials: PasswordCredentials) => {
+  const generation = ++sessionGeneration
+  return persistSession(await authApi.login(credentials), generation)
+}
 
-export const register = async(credentials: RegisterCredentials) => persistSession(await authApi.register(credentials))
+export const register = async(credentials: RegisterCredentials) => {
+  const generation = ++sessionGeneration
+  return persistSession(await authApi.register(credentials), generation)
+}
+
+const requireSession = () => {
+  const session = authSession.value
+  if (!session || !isSessionUsable(session)) throw new authApi.AuthApiError(401, '登录状态已失效，请重新登录')
+  return session
+}
 
 export const refreshUser = async() => {
-  if (!authSession.value || !isSessionUsable(authSession.value)) throw new authApi.AuthApiError(401, '登录状态已失效，请重新登录')
-  const user = await authApi.me(authSession.value.token)
-  authSession.value = { ...authSession.value, user }
+  const session = requireSession()
+  const generation = sessionGeneration
+  const user = await authApi.me(session.token)
+  assertCurrentSession(generation)
+  authSession.value = { ...session, user }
   saveSession(authSession.value)
   return user
 }
 
 export const changePassword = async(oldPassword: string, newPassword: string) => {
-  if (!authSession.value || !isSessionUsable(authSession.value)) throw new authApi.AuthApiError(401, '登录状态已失效，请重新登录')
-  return persistSession(await authApi.changePassword(authSession.value.token, oldPassword, newPassword))
+  const session = requireSession()
+  const generation = sessionGeneration
+  return persistSession(await authApi.changePassword(session.token, oldPassword, newPassword), generation)
 }
 
 export const signOut = async() => {
+  sessionGeneration++
   const session = authSession.value
   authSession.value = null
   stopMusicCloudSync()
