@@ -1,6 +1,6 @@
 <template>
-  <teleport to="#view">
-    <div v-show="isShow" ref="dom_container" :class="$style.container">
+  <teleport v-if="isShow" :to="teleportTarget">
+    <div ref="dom_container" :class="$style.container">
       <transition enter-active-class="animated-fast zoomIn" leave-active-class="animated zoomOut" @after-leave="handleAnimated">
         <div v-show="visible" :class="$style.search">
           <div :class="$style.form">
@@ -74,6 +74,12 @@ export default {
       isModDown: false,
       isShow: false,
     }
+  },
+  computed: {
+    teleportTarget() {
+      if (typeof document == 'undefined') return '#view'
+      return document.querySelector('#view') ? '#view' : '#root'
+    },
   },
   watch: {
     resultList(n) {

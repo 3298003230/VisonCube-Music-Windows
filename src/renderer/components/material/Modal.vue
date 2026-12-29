@@ -1,6 +1,6 @@
 <template>
-  <teleport :to="teleport">
-    <div v-if="showModal" ref="dom_container" :class="$style.container">
+  <teleport v-if="showModal" :to="teleportTarget">
+    <div ref="dom_container" :class="$style.container">
       <transition enter-active-class="animated fadeIn" leave-active-class="animated fadeOut">
         <div v-show="showContent" :class="[$style.modal, {[$style.filter]: filter}]" @click="bgClose && close()">
           <transition :enter-active-class="inClass" :leave-active-class="outClass" @after-enter="$emit('after-enter', $event)" @after-leave="handleAfterLeave">
@@ -159,7 +159,11 @@ export default {
       }
     },
     filter() {
-      return this.teleport == '#root' || this.modalCount > 1
+      return this.teleportTarget == '#root' || this.modalCount > 1
+    },
+    teleportTarget() {
+      if (typeof document == 'undefined') return this.teleport
+      return document.querySelector(this.teleport) ? this.teleport : '#root'
     },
   },
   watch: {
@@ -172,6 +176,7 @@ export default {
     this.setRandomAnimation()
   },
   beforeUnmount() {
+    if (this.show && modalCount > 0) this.modalCount = --modalCount
     this.removeClass()
   },
   methods: {
@@ -185,8 +190,8 @@ export default {
         this.modalCount = ++modalCount
         this.showModal = true
         void nextTick(() => {
-          const node = this.$refs.dom_container.parentNode
-          if (!node.classList.contains('show-modal')) {
+          const node = this.$refs.dom_container?.parentNode
+          if (node && !node.classList.contains('show-modal')) {
             node.classList.add('show-modal')
             this.isAddedClass = true
           }
@@ -200,7 +205,8 @@ export default {
     },
     removeClass() {
       if (!this.isAddedClass) return
-      this.$refs.dom_container?.parentNode.classList.remove('show-modal')
+      this.$refs.dom_container?.parentNode?.classList.remove('show-modal')
+      this.isAddedClass = false
     },
     setRandomAnimation() {
       if (appSetting['common.randomAnimate']) {

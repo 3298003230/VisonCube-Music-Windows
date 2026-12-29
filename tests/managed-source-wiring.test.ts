@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import crypto from 'node:crypto'
+import os from 'node:os'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
@@ -6,6 +9,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
+import { getManagedSourceEntries, getManagedUserApiId } from '../src/common/musicSource.ts'
 import { isSessionUsable, type StoredAuthSession } from '../src/common/utils/authSession.ts'
 
 const readSource = (path: string) => readFile(new URL(path, import.meta.url), 'utf8')
@@ -16,8 +20,8 @@ const createManagedApiHarness = async(existingApis: object[] = []) => {
   const source = stripTypeScriptTypes(await readSource('../src/main/modules/userApi/utils.ts'))
     .replace(/^import .*\r?\n/gm, '')
     .replace(/^export /gm, '')
-  const api = runInNewContext(source + '\n({ upsertManagedApi, removeManagedApi, getUserApis, getScript })', {
-    defaultUserApis: [], STORE_NAMES: { USER_API: 'user_api' }, MANAGED_USER_API_ID: 'managed-test', Buffer, zlib,
+  const api = runInNewContext(source + '\n({ upsertManagedApi, upsertManagedApis, removeManagedApi, getUserApis, getScript })', {
+    defaultUserApis: [], STORE_NAMES: { USER_API: 'user_api' }, MANAGED_USER_API_ID: 'managed-test', isManagedUserApiId: (id: string) => id == 'managed-test' || id.startsWith('managed-test_'), Buffer, zlib,
     getStore: (name: string) => {
       assert.equal(name, 'user_api')
       return {
@@ -33,6 +37,39 @@ const createManagedApiHarness = async(existingApis: object[] = []) => {
 
 const managedTestScript = '/*\n * @name Test source\n * @version 1.0\n */\n// fixture only'
 const managedTestManifest = { name: 'Managed test source', version: '1.0' }
+
+void test('updating from the multisource endpoint downloads and submits all four sources', async() => {
+  const entries = Array.from({ length: 4 }, (_, index) => ({
+    schema_version: 1, source_id: `source-${index + 1}`, name: `Source ${index + 1}`, version: '1.0', revision: 1,
+    content_url: `https://example.test/api/music-sources/source-${index + 1}/content`, sha256: 'a'.repeat(64), max_size: 2097152, updated_at: '', order: index + 1,
+  }))
+  Object.assign(entries[1], { source_mode: 'link', content_url: 'https://upstream.test/import?key=fixture', sha256: '' })
+  const manifest = { ...entries[0], sources: entries }
+  const requests: string[] = []
+  let submitted: { scripts: Array<{ source_id: string, script: string }> } | undefined
+  const source = stripTypeScriptTypes(await readSource('../src/renderer/features/musicSource/managedSource.ts'))
+    .replace(/^import .*\r?\n/gm, '').replace(/^export \{.*\}\r?$/gm, '').replace(/^export /gm, '')
+  const api = runInNewContext(source + '\n({ updateManagedSource })', {
+    ref: (value: unknown) => ({ value }), AUTH_REQUEST_TIMEOUT_MS: 1000, AUTH_SERVER_URL: 'https://example.test',
+    authSession: { value: { token: 'fixture-token', user: { id: 7 } } }, userApi: { list: [] },
+    getManagedSourceEntries, MANAGED_USER_API_ID: 'user_api_managed', AbortController,
+    window: { setTimeout, clearTimeout },
+    fetch: async(url: string, options: { headers: { Authorization?: string }, credentials?: string, redirect?: string }) => {
+      assert.equal(options.headers.Authorization, url.startsWith('https://upstream.test/') ? undefined : 'Bearer fixture-token')
+      assert.equal(options.credentials, 'omit')
+      assert.equal(options.redirect, url.startsWith('https://upstream.test/') ? 'follow' : 'error')
+      requests.push(url)
+      if (url === 'https://example.test/api/v2/music-sources') return { ok: true, json: async() => manifest }
+      assert.ok(entries.some(entry => entry.content_url === url), `unexpected endpoint ${url}`)
+      return { ok: true, text: async() => managedTestScript }
+    },
+    installManagedSourceRemote: async(payload: typeof submitted) => { submitted = payload; return [] },
+  })
+  await api.updateManagedSource()
+  assert.deepEqual(requests, ['https://example.test/api/v2/music-sources', ...entries.map(entry => entry.content_url)])
+  assert.equal(submitted?.scripts.length, 4)
+  assert.deepEqual(Array.from(submitted!.scripts, entry => entry.source_id), entries.map(entry => entry.source_id))
+})
 
 void test('an unchanged managed source is not persisted again', async() => {
   const { api, writes } = await createManagedApiHarness()
@@ -64,6 +101,25 @@ void test('changed managed source content and metadata are still persisted', asy
   assert.equal(await api.getScript('managed-test'), changedScript)
   await assert.rejects(api.upsertManagedApi('invalid script', managedTestManifest))
   assert.equal(writes.length, 3)
+})
+
+void test('adding and deleting managed sources keeps ids and preserves ordinary sources', async() => {
+  const { api } = await createManagedApiHarness([
+    { id: 'ordinary', name: 'Imported source', version: '1.0', allowShowUpdateAlert: true, script: 'ordinary fixture' },
+  ])
+  const entries = Array.from({ length: 7 }, (_, index) => ({
+    id: index == 0 ? 'managed-test' : `managed-test_${index + 1}`,
+    script: `/*\n * @name Managed ${index + 1}\n * @version 1.0\n */\n// fixture ${index + 1}`,
+    manifest: { name: `Managed ${index + 1}`, version: '1.0' },
+  }))
+  const list = await api.upsertManagedApis(entries)
+  assert.deepEqual(Array.from(list, (item: { id: string }) => item.id), ['ordinary', ...entries.map(item => item.id)])
+  assert.equal(await api.getScript('managed-test_7'), entries[6].script)
+  const remaining = entries.filter(item => item.id != 'managed-test_3')
+  const refreshed = await api.upsertManagedApis(remaining)
+  assert.deepEqual(Array.from(refreshed, (item: { id: string }) => item.id), ['ordinary', ...remaining.map(item => item.id)])
+  assert.equal(await api.getScript('managed-test_3'), '')
+  assert.equal(await api.getScript('ordinary'), 'ordinary fixture')
 })
 
 void test('a compression failure retains the previously stored managed source', async t => {
@@ -124,8 +180,8 @@ void test('removing the managed source clears its persistent cache', async() => 
 
   assert.match(managedSource, /export const clearManagedSourceCache\s*=/)
   assert.match(managedSource, /rm\(getCacheDir\(\), \{ recursive: true, force: true \}\)/)
-  assert.match(rendererEvent, /apiIds\.includes\(MANAGED_USER_API_ID\)/)
-  assert.match(rendererEvent, /await clearManagedSourceCache\(\)/)
+  assert.match(rendererEvent, /apiIds\.filter\(isManagedUserApiId\)/)
+  assert.match(rendererEvent, /await clearManagedSourceCache\(managedIds\)/)
 })
 
 void test('signing out clears authentication and stops sync without deleting or switching sources', async() => {
@@ -161,6 +217,54 @@ void test('signing out clears authentication and stops sync without deleting or 
   }
 })
 
+void test('a late account response cannot replace or persist the active Windows session', async() => {
+  const source = stripTypeScriptTypes(await readSource('../src/renderer/features/auth/state.ts'))
+    .replace(/^import .*\r?\n/gm, '').replace(/^export /gm, '')
+  const accountA = { token: 'session-a', user: { username: 'account-a' } }
+  const accountB = { token: 'session-b', user: { username: 'account-b' } }
+  const userResponse = Promise.withResolvers<typeof accountA.user>()
+  const passwordResponse = Promise.withResolvers<typeof accountA>()
+  const cachedSession = Promise.withResolvers<typeof accountA>()
+  const synced: string[] = []
+  const saved: Array<string | null> = []
+  const api = runInNewContext(source + '\n({ login, restoreSession, signOut, refreshUser, changePassword, authSession })', {
+    ref: (value: unknown) => ({ value }), computed: () => ({}),
+    isSessionUsable, performance: { mark: () => {} },
+    loadSession: () => cachedSession.promise,
+    saveSession: (session: typeof accountA) => saved.push(session.token),
+    clearSession: () => saved.push(null),
+    stopMusicCloudSync: () => {},
+    updateMusicCloudSyncSession: (session: typeof accountA) => synced.push(session.token),
+    authApi: {
+      AuthApiError: class extends Error {
+        readonly status: number
+        constructor(status: number, message: string) {
+          super(message)
+          this.status = status
+        }
+      },
+      login: async(name: string) => name === 'a' ? accountA : accountB,
+      logout: async() => {},
+      me: () => userResponse.promise,
+      changePassword: () => passwordResponse.promise,
+    },
+  })
+
+  const restoring = api.restoreSession()
+  await api.login('a')
+  const refreshing = assert.rejects(api.refreshUser(), { status: 409 })
+  const changingPassword = assert.rejects(api.changePassword(), { status: 409 })
+  await api.signOut()
+  await api.login('b')
+  cachedSession.resolve(accountA)
+  userResponse.resolve(accountA.user)
+  passwordResponse.resolve(accountA)
+  await Promise.all([restoring, refreshing, changingPassword])
+  assert.equal(api.authSession.value, accountB)
+  assert.deepEqual(saved, ['session-a', null, 'session-b'])
+  assert.deepEqual(synced, ['session-a', 'session-b'])
+})
+
 void test('managed source update reloads the active script and waits for initialization', async() => {
   const [apiSource, statusListener, updateButton, managedSource] = await Promise.all([
     readSource('../src/renderer/core/apiSource.ts'),
@@ -170,14 +274,31 @@ void test('managed source update reloads the active script and waits for initial
   ])
 
   assert.match(apiSource, /prevId == apiId && !reload/)
-  assert.match(apiSource, /if \(reload\) \{\s*initTimeoutId = window\.setTimeout/)
-  assert.match(apiSource, /initTimeoutId = window\.setTimeout\([\s\S]*?30_000\)/)
+  assert.match(apiSource, /export const resetUserApi =/)
   assert.match(statusListener, /apiInfo\.id !== getActiveUserApiId\(\)/)
-  assert.match(statusListener, /apiInfo\.id == MANAGED_USER_API_ID && managedSourceStatus\.value\.phase == 'updating'/)
-  assert.match(updateButton, /setUserApi\(MANAGED_USER_API_ID, true\)/)
+  assert.match(statusListener, /resetUserApi\(\)/)
+  assert.match(statusListener, /isManagedUserApiId\(apiInfo\.id\) && managedSourceStatus\.value\.phase == 'updating'/)
+  assert.match(updateButton, /setUserApi\(activeId \|\| MANAGED_USER_API_ID, true\)/)
   assert.match(updateButton, /await window\.lx\.apiInitPromise\[0\]/)
   assert.match(updateButton, /managedSourceStatus\.value = \{ phase: 'ready', manifest \}/)
   assert.match(managedSource, /if \(!isCurrentSession\(\)\) throw/)
+})
+
+void test('managed source manifests support a variable count and retain legacy ids', () => {
+  const primary = {
+    schema_version: 1, source_id: 'primary', name: 'Test', version: '1', revision: 1,
+    content_url: 'https://example.test/source.js', sha256: 'a'.repeat(64), updated_at: '', max_size: 1024,
+  }
+  const sources = Array.from({ length: 7 }, (_, index) => ({ ...primary, source_id: `test-${index + 1}`, order: index + 1 }))
+  assert.equal(getManagedSourceEntries({ ...primary, sources: [...sources].reverse() }).length, 7)
+  assert.equal(getManagedUserApiId(primary.source_id, getManagedSourceEntries(primary)[0].order), 'user_api_managed')
+  const remaining = [sources[2], sources[6]]
+  assert.deepEqual(getManagedSourceEntries({ ...primary, sources: remaining }).map(entry => entry.order), [3, 7])
+  assert.equal(getManagedUserApiId(remaining[0].source_id, remaining[0].order), 'user_api_managed_test-3')
+  assert.throws(() => getManagedSourceEntries({ ...primary, sources: [] }), /至少需要一个/)
+  assert.throws(() => getManagedSourceEntries({ ...primary, sources: [
+    { ...sources[1], source_id: 'alias.test' }, { ...sources[2], source_id: 'alias_test' },
+  ] }), /重复的源 ID/)
 })
 
 void test('authentication window mode is wired without changing saved window size', async() => {
@@ -398,6 +519,36 @@ void test('renderer entry marks preserve settings and mount order without awaiti
   ])
 })
 
+void test('startup leaves the default search route in place with an old account page saved', async() => {
+  const source = stripTypeScriptTypes(await readSource('../src/renderer/core/useApp/index.ts'))
+    .replace(/^import .*\r?\n/gm, '').replace('export default', 'const start =')
+  const currentRoute = { value: { path: '/search', fullPath: '/search' } }
+  const envParams = { cmdParams: { search: 'fixture' }, deeplink: 'visoncubemusic://music/search/fixture' }
+  const handled: unknown[] = []
+  const noop = () => {}
+  const useNoop = () => noop
+
+  runInNewContext(source + '\nstart()', {
+    proxy: {}, isFullscreen: {}, themeId: {}, appSetting: {}, window: { lx: { isProd: false } },
+    getEnvParams: async() => envParams, sendInited: noop, checkUpdate: noop,
+    useRouter: () => ({
+      currentRoute, isReady: async() => {},
+      replace: async({ path }: { path: string }) => { currentRoute.value = { path, fullPath: path } },
+    }),
+    getViewPrevState: async() => ({ url: '/setting', query: { name: 'SettingAccount' } }),
+    useSync: useNoop, useOpenAPI: useNoop, useStatusbarLyric: useNoop,
+    useUpdate: noop, useSettingSync: noop, useEventListener: noop, usePlayer: useNoop,
+    useDataInit: () => async() => {},
+    useHandleEnvParams: () => (params: unknown) => handled.push(params),
+    useDeeplink: () => (params: unknown) => handled.push(params),
+    handleListAutoUpdate: noop,
+  })
+
+  await new Promise<void>(resolve => { setImmediate(resolve) })
+  assert.equal(currentRoute.value.fullPath, '/search')
+  assert.deepEqual(handled, [envParams, envParams])
+})
+
 void test('managed source timing retains hydration order and error propagation', async() => {
   const source = stripTypeScriptTypes(await readSource('../src/renderer/core/useApp/useInitUserApi.ts'))
     .replace(/^import .*\r?\n/gm, '').replace('export default', 'const useInitUserApi =')
@@ -546,4 +697,34 @@ void test('non-Windows windows keep their normal bounds and show when ready', as
   assert.deepEqual(window.boundsAtLoad, { x: 120, y: 80, width: 1024, height: 640 })
   window.emit('ready-to-show')
   assert.equal(window.visible, true)
+})
+
+void test('direct source caches a local checksum and rejects a stale account before writing', async() => {
+  const folder = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'vc-direct-cache-'))
+  try {
+    let session = { user: { id: 7 }, token: 'fixture-token' }
+    let installed: unknown[] = []
+    const source = stripTypeScriptTypes(await readSource('../src/main/modules/userApi/managedSource.ts'))
+      .replace(/^import .*\r?\n/gm, '').replace(/^export \{.*\}\r?$/gm, '').replace(/^export /gm, '')
+    const api = runInNewContext(source + '\n({ installManagedSource, hydrateManagedSource })', {
+      fs, path, crypto, Buffer, global: { lxDataPath: folder }, getManagedSourceEntries, getManagedUserApiId,
+      isManagedUserApiId: () => true, MANAGED_USER_API_ID: 'user_api_managed',
+      getStore: () => ({ get: () => session }), STORE_NAMES: {DATA:'data'}, DATA_KEYS: {authSession:'session'},
+      upsertManagedApis: async(entries: unknown[]) => { installed = entries }, getUserApis: () => installed, removeManagedApis: () => {},
+    })
+    const manifest = { schema_version:1, source_id:'fixture', name:'Fixture', version:'1', revision:1, order:1,
+      source_mode:'link', content_url:'https://upstream.test/import', sha256:'', max_size:2097152, updated_at:'' }
+    await api.installManagedSource({ userId:7, sessionToken:'fixture-token', manifest, script:managedTestScript })
+    const saved = JSON.parse(await fs.promises.readFile(path.join(folder,'managed-source/bundle.json'),'utf8'))
+    assert.equal(saved.sources[0].sha256,crypto.createHash('sha256').update(managedTestScript).digest('hex').toUpperCase())
+    assert.equal(await api.hydrateManagedSource(7),true)
+    session = { user: {id:8}, token:'new-fixture' }
+    await assert.rejects(api.installManagedSource({ userId:7, sessionToken:'fixture-token', manifest, script:managedTestScript }),/登录状态已变化/)
+    assert.equal(JSON.parse(await fs.promises.readFile(path.join(folder,'managed-source/bundle.json'),'utf8')).user_id,7)
+    await fs.promises.writeFile(path.join(folder,'managed-source/sources/user_api_managed/source.js'),'tampered','utf8')
+    assert.equal(await api.hydrateManagedSource(7),false)
+  } finally {
+    assert.equal(path.dirname(folder),os.tmpdir())
+    await fs.promises.rm(folder,{recursive:true,force:true})
+  }
 })

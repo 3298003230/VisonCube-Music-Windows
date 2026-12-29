@@ -772,6 +772,8 @@
   "account__password_placeholder": "请输入密码",
   "account__password_confirm": "确认密码",
   "account__password_confirm_placeholder": "请再次输入密码",
+  "account__show_password": "显示密码",
+  "account__hide_password": "隐藏密码",
   "account__password_mismatch": "两次输入的密码不一致",
   "account__role": "角色",
   "account__role_user": "用户",

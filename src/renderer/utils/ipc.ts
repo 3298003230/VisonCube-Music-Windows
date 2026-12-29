@@ -273,7 +273,11 @@ export const saveLeaderboardSetting = (source: typeof DEFAULT_SETTING['leaderboa
   })
 }
 export const getLeaderboardSetting = async() => {
-  return (await rendererInvoke<string, typeof DEFAULT_SETTING['leaderboard']>(WIN_MAIN_RENDERER_EVENT_NAME.get_data, DATA_KEYS.leaderboardSetting)) ?? { ...DEFAULT_SETTING.leaderboard }
+  const setting = await rendererInvoke<string, Partial<typeof DEFAULT_SETTING['leaderboard']> | null>(WIN_MAIN_RENDERER_EVENT_NAME.get_data, DATA_KEYS.leaderboardSetting)
+  return {
+    source: setting?.source ? setting.source : DEFAULT_SETTING.leaderboard.source,
+    boardId: setting?.boardId ?? DEFAULT_SETTING.leaderboard.boardId,
+  }
 }
 export const saveSongListSetting = (setting: typeof DEFAULT_SETTING['songList']) => {
   rendererSend(WIN_MAIN_RENDERER_EVENT_NAME.save_data, {
@@ -282,7 +286,12 @@ export const saveSongListSetting = (setting: typeof DEFAULT_SETTING['songList'])
   })
 }
 export const getSongListSetting = async() => {
-  return (await rendererInvoke<string, typeof DEFAULT_SETTING['songList']>(WIN_MAIN_RENDERER_EVENT_NAME.get_data, DATA_KEYS.songListSetting)) ?? { ...DEFAULT_SETTING.songList }
+  const setting = await rendererInvoke<string, Partial<typeof DEFAULT_SETTING['songList']> | null>(WIN_MAIN_RENDERER_EVENT_NAME.get_data, DATA_KEYS.songListSetting)
+  return {
+    source: setting?.source ? setting.source : DEFAULT_SETTING.songList.source,
+    sortId: setting?.sortId ?? DEFAULT_SETTING.songList.sortId,
+    tagId: setting?.tagId ?? DEFAULT_SETTING.songList.tagId,
+  }
 }
 export const saveSearchSetting = (setting: typeof DEFAULT_SETTING['search']) => {
   rendererSend(WIN_MAIN_RENDERER_EVENT_NAME.save_data, {
@@ -291,18 +300,13 @@ export const saveSearchSetting = (setting: typeof DEFAULT_SETTING['search']) => 
   })
 }
 export const getSearchSetting = async() => {
-  return (await rendererInvoke<string, typeof DEFAULT_SETTING['search']>(WIN_MAIN_RENDERER_EVENT_NAME.get_data, DATA_KEYS.searchSetting)) ?? { ...DEFAULT_SETTING.search }
+  const setting = await rendererInvoke<string, Partial<typeof DEFAULT_SETTING['search']> | null>(WIN_MAIN_RENDERER_EVENT_NAME.get_data, DATA_KEYS.searchSetting)
+  return {
+    temp_source: setting?.temp_source ? setting.temp_source : DEFAULT_SETTING.search.temp_source,
+    source: setting?.source ? setting.source : DEFAULT_SETTING.search.source,
+    type: setting?.type ? setting.type : DEFAULT_SETTING.search.type,
+  }
 }
-export const saveViewPrevState = (state: typeof DEFAULT_SETTING['viewPrevState']) => {
-  rendererSend(WIN_MAIN_RENDERER_EVENT_NAME.save_data, {
-    path: DATA_KEYS.viewPrevState,
-    data: state,
-  })
-}
-export const getViewPrevState = async() => {
-  return (await rendererInvoke<string, typeof DEFAULT_SETTING['viewPrevState']>(WIN_MAIN_RENDERER_EVENT_NAME.get_data, DATA_KEYS.viewPrevState)) ?? { ...DEFAULT_SETTING.viewPrevState }
-}
-
 export const getData = async<T>(path: string) => {
   return rendererInvoke<string, T | null>(WIN_MAIN_RENDERER_EVENT_NAME.get_data, path)
 }

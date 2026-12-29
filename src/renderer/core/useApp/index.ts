@@ -1,4 +1,4 @@
-import { checkUpdate, getEnvParams, getViewPrevState, sendInited } from '@renderer/utils/ipc'
+import { checkUpdate, getEnvParams, sendInited } from '@renderer/utils/ipc'
 
 import { proxy, isFullscreen, themeId } from '@renderer/store'
 import { appSetting } from '@renderer/store/setting'
@@ -13,7 +13,6 @@ import useEventListener from './useEventListener'
 import useDeeplink from './useDeeplink'
 import usePlayer from './usePlayer'
 import useSettingSync from './useSettingSync'
-import { useRouter } from '@common/utils/vueRouter'
 import handleListAutoUpdate from './listAutoUpdate'
 
 
@@ -25,7 +24,6 @@ export default () => {
   isFullscreen.value = appSetting['common.startInFullscreen']
   themeId.value = appSetting['theme.id']
 
-  const router = useRouter()
   const initSyncService = useSync()
   const initOpenAPI = useOpenAPI()
   const initStatusbarLyric = useStatusbarLyric()
@@ -55,20 +53,6 @@ export default () => {
         port,
       }
     }
-
-    // 等待路由完成首屏导航后再恢复上次页面。恢复过程是异步的，用户可能
-    // 已经点击了侧边栏；只有路由仍停留在启动默认页时才允许覆盖它。
-    void router.isReady().then(async() => {
-      const routeBeforeRestore = router.currentRoute.value
-      if (routeBeforeRestore.path != '/' && routeBeforeRestore.path != '/search') return
-
-      const state = await getViewPrevState()
-      if (router.currentRoute.value.fullPath != routeBeforeRestore.fullPath) return
-
-      await router.replace({ path: state.url, query: state.query })
-    }).catch(error => {
-      console.warn('Restore previous view failed:', error)
-    })
 
     // 初始化我的列表、下载列表等数据
     void initData().then(() => {

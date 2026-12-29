@@ -1,0 +1,4 @@
+发布配置.local.psd1
+*.local.json
+launcher/pwsh.local.txt
+coscli_output/
