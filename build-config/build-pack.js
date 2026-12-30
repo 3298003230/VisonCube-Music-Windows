@@ -1,4 +1,4 @@
-/* eslint-disable no-template-curly-in-string */
+﻿/* eslint-disable no-template-curly-in-string */
 
 const builder = require('electron-builder')
 const beforePack = require('./build-before-pack')
@@ -27,6 +27,9 @@ const options = {
     buildResources: './resources',
     output: './build',
   },
+  toolsets: {
+    appimage: '1.0.3',
+  },
   files: [
     '!node_modules/**/*',
     'node_modules/font-list',
@@ -39,7 +42,6 @@ const options = {
     'node_modules/node-gyp-build',
     'node_modules/bufferutil',
     'node_modules/utf-8-validate',
-    'build/Release/qrc_decode.node',
     'dist/**/*',
   ],
   asar: {
@@ -111,6 +113,9 @@ const macOptions = {
   mac: {
     icon: './resources/icons/icon.icns',
     category: 'public.app-category.music',
+    extendInfo: {
+      NSLocalNetworkUsageDescription: '此应用需要访问本地网络，以连接局域网中的设备和服务。',
+    },
     // artifactName: '${productName}-${version}.${ext}',
   },
   dmg: {

@@ -15,6 +15,7 @@ import AuthenticatedShell from './components/layout/AuthenticatedShell.vue'
 import CloseConfirmModal from './components/layout/CloseConfirmModal.vue'
 
 watch(() => [authReady.value, !!authUser.value], ([ready, loggedIn]) => {
+  document.documentElement.classList.toggle('auth-window', !loggedIn)
   if (ready) setAuthWindowMode(loggedIn ? 'main' : 'auth')
 }, { immediate: true })
 
@@ -89,6 +90,14 @@ body {
     // border-radius: @radius-border;
     // background-color: transparent;
   // }
+}
+.transparent.auth-window {
+  #body, #root {
+    border-radius: 16px;
+  }
+  #root {
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+  }
 }
 .disableTransparent {
   background-color: var(--color-content-background);

@@ -33,7 +33,6 @@ export const LIST_IDS = {
 
 export const DATA_KEYS = {
   authSession: 'authSession',
-  viewPrevState: 'viewPrevState',
   playInfo: 'playInfo',
   searchHistoryList: 'searchHistoryList',
   listScrollPosition: 'listScrollPosition',
@@ -66,10 +65,6 @@ export const DEFAULT_SETTING = {
     type: 'music',
   },
 
-  viewPrevState: {
-    url: '/search',
-    query: {},
-  },
 }
 
 export const DOWNLOAD_STATUS = {

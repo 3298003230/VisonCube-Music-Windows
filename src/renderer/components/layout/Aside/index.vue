@@ -1,7 +1,9 @@
 <template>
   <div :class="[$style.aside, { [$style.fullscreen]: isFullscreen }]">
     <ControlBtns v-if="appSetting['common.controlBtnPosition'] == 'left'" />
-    <div v-else :class="$style.logo">VC</div>
+    <div v-else :class="$style.logo" aria-label="VisonCube">
+      <span :class="$style.logoMain">V</span><span :class="$style.logoAccent">C</span>
+    </div>
     <NavBar />
   </div>
 </template>
@@ -44,12 +46,27 @@ import NavBar from './NavBar.vue'
   padding: 0 13%;
   height: 50px;
   color: var(--color-nav-font);
-  opacity: .8;
   flex: none;
-  text-align: center;
-  line-height: 50px;
-  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Bodoni MT', 'Didot', 'Palatino Linotype', 'Book Antiqua', 'Georgia', 'Times New Roman', serif;
+  font-size: 20px;
+  letter-spacing: .04em;
+  line-height: 1;
   // -webkit-app-region: no-drag;
+}
+
+.logoMain {
+  font-weight: 400;
+  opacity: .86;
+}
+
+.logoAccent {
+  font-weight: 600;
+  font-style: italic;
+  opacity: 1;
+  padding-right: 1px;
 }
 
 </style>

@@ -1,12 +1,22 @@
 <template>
   <div :class="$style.view">
-    <router-view v-slot="{ Component }">
+    <router-view v-if="isMounted" v-slot="{ Component }">
       <!-- <transition enter-active-class="animated-fast fadeIn" leave-active-class="animated-fast fadeOut"> -->
       <component :is="Component" class="view-container" />
       <!-- </transition> -->
     </router-view>
   </div>
 </template>
+
+<script setup>
+import { onMounted, ref } from '@common/utils/vueTools'
+
+const isMounted = ref(false)
+
+onMounted(() => {
+  isMounted.value = true
+})
+</script>
 
 <style lang="less" module>
 @import '@renderer/assets/styles/layout.less';

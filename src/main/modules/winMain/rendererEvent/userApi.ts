@@ -10,7 +10,8 @@ import {
   cancelRequest,
   setAllowShowUpdateAlert,
 } from '@main/modules/userApi'
-import { clearManagedSourceCache, hydrateManagedSource, installManagedSource, MANAGED_USER_API_ID } from '@main/modules/userApi/managedSource'
+import { clearManagedSourceCache, hydrateManagedSource, installManagedSource } from '@main/modules/userApi/managedSource'
+import { isManagedUserApiId } from '@common/musicSource'
 import { sendEvent } from '@main/modules/winMain/main'
 
 export default () => {
@@ -19,7 +20,8 @@ export default () => {
   })
 
   mainHandle<string[], LX.UserApi.UserApiInfo[]>(WIN_MAIN_RENDERER_EVENT_NAME.remove_user_api, async({ params: apiIds }) => {
-    if (apiIds.includes(MANAGED_USER_API_ID)) await clearManagedSourceCache()
+    const managedIds = apiIds.filter(isManagedUserApiId)
+    if (managedIds.length) await clearManagedSourceCache(managedIds)
     return removeApi(apiIds)
   })
 

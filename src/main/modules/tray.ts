@@ -116,6 +116,27 @@ const messages = {
     music_name: '標題: ',
     music_singer: '演出者: ',
   },
+  'ko-kr': {
+    collect: '즐겨찾기 추가',
+    uncollect: '즐겨찾기 해제',
+    play: '재생',
+    pause: '일시정지',
+    next: '다음 곡',
+    prev: '이전 곡',
+    hide_win_main: '메인 창 숨기기',
+    show_win_main: '메인 창 표시',
+    hide_win_lyric: '가사 창 닫기',
+    show_win_lyric: '가사 창 열기',
+    lock_win_lyric: '가사 창 잠금',
+    unlock_win_lyric: '가사 창 잠금 해제',
+    top_win_lyric: '가사 항상 위에 표시',
+    untop_win_lyric: '항상 위에 표시 해제',
+    show_statusbar_lyric: '상태 표시줄에 가사 표시',
+    hide_statusbar_lyric: '상태 표시줄 가사 숨기기',
+    exit: '종료',
+    music_name: '제목: ',
+    music_singer: '아티스트: ',
+  },
 } as const
 type Messages = typeof messages
 type Langs = keyof Messages
@@ -141,31 +162,17 @@ const getIconPath = (id: number) => {
   return path.join(global.staticPath, 'images/tray', fileName + (isWin ? '.ico' : '.png'))
 }
 
-const getTrayImage = (themeId: number) => {
-  const iconPath = getIconPath(themeId)
-  const image = nativeImage.createFromPath(iconPath)
-  if (!image.isEmpty()) return image
-
-  if (isWin) {
-    const pngImage = nativeImage.createFromPath(iconPath.replace(/\.ico$/i, '.png'))
-    if (!pngImage.isEmpty()) return pngImage
-  }
-  return image
-}
-
 export const createTray = () => {
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
   if ((tray && !tray.isDestroyed()) || !global.lx.appSetting['tray.enable']) return
 
   // 托盘
-  const image = getTrayImage(global.lx.appSetting['tray.themeId'])
-  if (image.isEmpty()) return
-  tray = new Tray(image)
+  tray = new Tray(nativeImage.createFromPath(getIconPath(global.lx.appSetting['tray.themeId'])))
 
   // tray.setToolTip('VisonCube Music')
   // createMenu()
   tray.setIgnoreDoubleClickEvents(true)
-  if (isWin) {
+  if (!isMac) {
     tray.on('click', () => {
       showMainWindow()
     })
@@ -312,8 +319,7 @@ export const createMenu = () => {
 
 export const setTrayImage = (themeId: number) => {
   if (!tray) return
-  const image = getTrayImage(themeId)
-  if (!image.isEmpty()) tray.setImage(image)
+  tray.setImage(nativeImage.createFromPath(getIconPath(themeId)))
 }
 
 const setLyric = (lyricLineText?: string) => {
@@ -343,13 +349,9 @@ const init = () => {
     themeId = global.lx.appSetting['tray.themeId']
     setTrayImage(themeId)
   }
-  if (isEnableTray !== global.lx.appSetting['tray.enable'] || (global.lx.appSetting['tray.enable'] && !tray)) {
-    if (global.lx.appSetting['tray.enable']) {
-      createTray()
-      isEnableTray = !!tray && !tray.isDestroyed()
-    } else {
-      destroyTray()
-    }
+  if (isEnableTray !== global.lx.appSetting['tray.enable']) {
+    isEnableTray = global.lx.appSetting['tray.enable']
+    global.lx.appSetting['tray.enable'] ? createTray() : destroyTray()
   }
   if (isShowStatusBarLyric !== global.lx.appSetting['player.isShowStatusBarLyric']) {
     isShowStatusBarLyric = global.lx.appSetting['player.isShowStatusBarLyric']

@@ -183,7 +183,7 @@ export default {
     const handleExportAllData = () => {
       void openSaveDir({
         title: t('setting__backup_all_export_desc'),
-        defaultPath: 'lx_datas_v2.lxmc',
+        defaultPath: 'visoncube_music_datas_v2.lxmc',
       }).then(result => {
         if (result.canceled) return
         void exportAllData(result.filePath)
@@ -200,7 +200,7 @@ export default {
     const handleExportSetting = () => {
       void openSaveDir({
         title: t('setting__backup_part_export_setting_desc'),
-        defaultPath: 'lx_setting_v2.lxmc',
+        defaultPath: 'visoncube_music_setting_v2.lxmc',
       }).then(result => {
         if (result.canceled) return
         exportSetting(result.filePath)
@@ -249,7 +249,7 @@ export default {
     const handleExportPlayList = () => {
       void openSaveDir({
         title: t('setting__backup_part_export_list_desc'),
-        defaultPath: 'lx_list.lxmc',
+        defaultPath: 'visoncube_music_list.lxmc',
       }).then(result => {
         if (result.canceled) return
         void exportPlayList(result.filePath)
@@ -312,7 +312,7 @@ export default {
       if (confirm) {
         void openSaveDir({
           title: t('setting__backup_other_export_dir'),
-          defaultPath: 'lx_list_all.txt',
+          defaultPath: 'visoncube_music_list_all.txt',
         }).then(result => {
           if (result.canceled) return
           let path = result.filePath
@@ -344,7 +344,7 @@ export default {
       if (confirm) {
         void openSaveDir({
           title: t('setting__backup_other_export_dir'),
-          defaultPath: 'lx_list_all.csv',
+          defaultPath: 'visoncube_music_list_all.csv',
         }).then(result => {
           if (result.canceled) return
           let path = result.filePath

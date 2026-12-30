@@ -5,7 +5,7 @@ import fs from 'node:fs/promises'
 import { checkPath } from '@common/utils/nodejs'
 
 const getTempDir = async() => {
-  const tempDir = path.join(os.tmpdir(), 'lxmusic_temp')
+  const tempDir = path.join(os.tmpdir(), 'visoncube_music_temp')
   if (!await checkPath(tempDir)) {
     await fs.mkdir(tempDir, { recursive: true })
   }
@@ -81,5 +81,5 @@ export const parseLyric = (lrc: string): LX.Music.LyricInfo => {
 export const getMusicFileLyric = async(filePath: string): Promise<LX.Music.LyricInfo | null> => {
   const lyric = await getLocalMusicFileLyric(filePath)
   if (!lyric) return null
-  return parseLyric(lyric.lyric)
+  return (lyric.lxlyric || lyric.tlyric || lyric.rlyric) ? lyric : parseLyric(lyric.lyric)
 }

@@ -772,6 +772,8 @@
   "account__password_placeholder": "Enter password",
   "account__password_confirm": "Confirm password",
   "account__password_confirm_placeholder": "Enter password again",
+  "account__show_password": "Show password",
+  "account__hide_password": "Hide password",
   "account__password_mismatch": "The passwords do not match",
   "account__role": "Role",
   "account__role_user": "User",

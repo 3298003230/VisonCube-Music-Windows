@@ -772,6 +772,8 @@
   "account__password_placeholder": "請輸入密碼",
   "account__password_confirm": "確認密碼",
   "account__password_confirm_placeholder": "請再次輸入密碼",
+  "account__show_password": "顯示密碼",
+  "account__hide_password": "隱藏密碼",
   "account__password_mismatch": "兩次輸入的密碼不一致",
   "account__role": "角色",
   "account__role_user": "使用者",

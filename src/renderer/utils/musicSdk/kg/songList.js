@@ -87,16 +87,15 @@ export default {
   //     }
   //   })
   // },
-  // async getSongListDetailByGlobalSpecialId(id, page, limit = 100, retry = 0) {
-  //   if (++retry > 2) throw new Error('failed')
-  //   console.log(id)
-  //   const params = `specialid=0&need_sort=1&module=CloudMusic&clientver=11409&pagesize=${limit}&global_collection_id=${id}&userid=0&page=${page}&type=1&area_code=1&appid=1005`
-  //   return httpFetch(`http://pubsongscdn.tx.kugou.com/v2/get_other_list_file?${params}&signature=${signatureParams(params)}`).promise.then(({ body }) => {
-  //     // console.log(body)
-  //     if (body.data?.info == null) return this.getSongListDetailByGlobalSpecialId(id, page, limit, retry)
-  //     return body.data.info
-  //   })
-  // },
+  async getSongListDetailByGlobalSpecialId(id, page, limit = 100, retry = 0) {
+    if (++retry > 2) throw new Error('failed')
+    // console.log(id)
+    const params = `specialid=0&need_sort=1&module=CloudMusic&clientver=11409&pagesize=${limit}&global_collection_id=${id}&userid=0&page=${page}&type=1&area_code=1&appid=1005`
+    return httpFetch(`http://pubsongscdn.tx.kugou.com/v2/get_other_list_file?${params}&signature=${signatureParams(params)}`).promise.then(({ body }) => {
+      if (body.data?.info == null) return this.getSongListDetailByGlobalSpecialId(id, page, limit, retry)
+      return body.data.info
+    })
+  },
   parseHtmlDesc(html) {
     const prefix = '<div class="pc_specail_text pc_singer_tab_content" id="specailIntroduceWrap">'
     let index = html.indexOf(prefix)
@@ -475,20 +474,11 @@ export default {
   createGetListDetail2Task(id, total) {
     let tasks = []
     let page = 0
-    while (total) {
-      const limit = total > 300 ? 300 : total
+    const limit = total > 300 ? 300 : total
+    while (total > 0) {
       total -= limit
       page += 1
-      const params = 'appid=1058&global_specialid=' + id + '&specialid=0&plat=0&version=8000&page=' + page + '&pagesize=' + limit + '&srcappid=2919&clientver=20000&clienttime=1586163263991&mid=1586163263991&uuid=1586163263991&dfid=-'
-      tasks.push(this.createHttp(`https://mobiles.kugou.com/api/v5/special/song_v2?${params}&signature=${signatureParams(params, 'web')}`, {
-        headers: {
-          mid: '1586163263991',
-          Referer: 'https://m3ws.kugou.com/share/index.php',
-          'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 11_0 like Mac OS X) AppleWebKit/604.1.38 (KHTML, like Gecko) Version/11.0 Mobile/15A372 Safari/604.1',
-          dfid: '-',
-          clienttime: '1586163263991',
-        },
-      }).then(data => data.info))
+      tasks.push(this.getSongListDetailByGlobalSpecialId(id, page, limit))
     }
     return Promise.all(tasks).then(([...datas]) => datas.flat())
   },
@@ -507,11 +497,12 @@ export default {
     if (!info) throw new Error('get list error')
     let tasks = [Promise.resolve(data.list.info)]
     let page = 1
-    const totalPage = Math.ceil(info.count / 50)
+    let totalPage = Math.ceil(info.count / 50)
     while (page < totalPage) {
+      const limit = 50
       page += 1
-      const pageParams = 'srcappid=2919&clientver=20000&clienttime=1789566751657&mid=1789566751657&uuid=1789566751657&dfid=-&listid=15&type=0&pagesize=50&global_collection_id=' + id + '&page=' + page + '&share_type=collect&appid=1058&chain=' + chain
-      tasks.push(this.createHttp(`https://m3ws.kugou.com/v2/zlist/list?${pageParams}&signature=${signatureParams(pageParams, 'web')}`, {
+      const params = 'srcappid=2919&clientver=20000&clienttime=1789566751657&mid=1789566751657&uuid=1789566751657&dfid=-&listid=15&type=0&pagesize=' + limit + '&global_collection_id=' + id + '&page=' + page + '&share_type=collect&appid=1058&chain=' + chain
+      tasks.push(this.createHttp(`https://m3ws.kugou.com/v2/zlist/list?${params}&signature=${signatureParams(params, 'web')}`, {
         headers: {
           mid: '1586163263991',
           Referer: 'https://m3ws.kugou.com/share/index.php',
@@ -519,20 +510,22 @@ export default {
           dfid: '-',
           clienttime: '1586163263991',
         },
-      }).then(result => result.list.info))
+      }).then(data => data.list.info))
     }
-    const result = await Promise.all(tasks).then(([...datas]) => datas.flat())
-    const list = await this.getMusicInfos(result)
+    const hashs = await Promise.all(tasks).then(([...datas]) => datas.flat())
+    let list = await this.getMusicInfos(hashs)
     return {
       list,
-      page,
+      page: 1,
       limit: this.listDetailLimit,
-      total: list.length,
+      total: info.count,
       source: 'kg',
       info: {
         name: info.name,
         img: info.pic && info.pic.replace('{size}', 240),
+        desc: info.intro,
         author: info.list_create_username,
+        // play_count: formatPlayCount(info.playcount),
       },
     }
   },
@@ -659,10 +652,10 @@ export default {
   async getUserListDetail(link, page, retryNum = 0) {
     if (retryNum > 3) return Promise.reject(new Error('link try max num'))
     if (link.includes('#')) link = link.replace(/#.*$/, '')
-    if (link.includes('global_collection_id') && link.includes('chain=')) {
+    if (link.includes('global_collection_id') && link.includes('chain')) {
       return this.getListDetailByGcidChain(link.replace(/^.*?global_collection_id=(\w+)(?:&.*$|#.*$|$)/, '$1'), link.replace(/^.*?chain=(\w+)(?:&.*$|#.*$|$)/, '$1'))
     }
-    if (link.includes('global_collection_id')) return this.getUserListDetail2(link.replace(/^.*?global_collection_id=(\w+)(?:&.*$|#.*$|$)/, '$1'))
+    if (link.includes('chain=')) return this.getUserListDetail3(link.replace(/^.*?chain=(\w+)(?:&.*$|#.*$|$)/, '$1'), page)
     if (link.includes('gcid_')) {
       let gcid = link.match(/gcid_\w+/)?.[0]
       if (gcid) {
@@ -670,7 +663,6 @@ export default {
         if (global_collection_id) return this.getUserListDetail2(global_collection_id)
       }
     }
-    if (link.includes('chain=')) return this.getUserListDetail3(link.replace(/^.*?chain=(\w+)(?:&.*$|#.*$|$)/, '$1'), page)
     if (link.includes('.html')) {
       if (link.includes('zlist.html')) {
         link = link.replace(/^(.*)zlist\.html/, 'https://m3ws.kugou.com/zlist/list')
@@ -681,6 +673,7 @@ export default {
         }
       } else if (!link.includes('song.html')) return this.getUserListDetail3(link.replace(/.+\/(\w+).html(?:\?.*|&.*$|#.*$|$)/, '$1'), page)
     }
+    if (link.includes('global_collection_id')) return this.getUserListDetail2(link.replace(/^.*?global_collection_id=(\w+)(?:&.*$|#.*$|$)/, '$1'))
 
     const requestObj_listDetailLink = httpFetch(link, {
       headers: {
@@ -692,11 +685,11 @@ export default {
     // console.log(body, location)
     if (statusCode > 400) return this.getUserListDetail(link, page, ++retryNum)
     if (location) {
-      // console.log(location)
-      if (location.includes('global_collection_id') && location.includes('chain=')) {
+      if (location.includes('global_collection_id') && location.includes('chain')) {
         return this.getListDetailByGcidChain(location.replace(/^.*?global_collection_id=(\w+)(?:&.*$|#.*$|$)/, '$1'), location.replace(/^.*?chain=(\w+)(?:&.*$|#.*$|$)/, '$1'))
       }
-      if (location.includes('global_collection_id')) return this.getUserListDetail2(location.replace(/^.*?global_collection_id=(\w+)(?:&.*$|#.*$|$)/, '$1'))
+      // console.log(location)
+      if (location.includes('chain=')) return this.getUserListDetail3(location.replace(/^.*?chain=(\w+)(?:&.*$|#.*$|$)/, '$1'), page)
       if (location.includes('gcid_')) {
         let gcid = location.match(/gcid_\w+/)?.[0]
         if (gcid) {
@@ -704,7 +697,6 @@ export default {
           if (global_collection_id) return this.getUserListDetail2(global_collection_id)
         }
       }
-      if (location.includes('chain=')) return this.getUserListDetail3(location.replace(/^.*?chain=(\w+)(?:&.*$|#.*$|$)/, '$1'), page)
       if (location.includes('.html')) {
         if (location.includes('zlist.html')) {
           let link = location.replace(/^(.*)zlist\.html/, 'https://m3ws.kugou.com/zlist/list')
@@ -716,6 +708,7 @@ export default {
           return this.getUserListDetail(link, page, ++retryNum)
         } else return this.getUserListDetail3(location.replace(/.+\/(\w+).html(?:\?.*|&.*$|#.*$|$)/, '$1'), page)
       }
+      if (location.includes('global_collection_id')) return this.getUserListDetail2(location.replace(/^.*?global_collection_id=(\w+)(?:&.*$|#.*$|$)/, '$1'))
       // console.log('location', location)
       return this.getUserListDetail(location, page, ++retryNum)
     }
@@ -792,6 +785,7 @@ export default {
         albumName: decodeName(item.album_name),
         albumId: item.album_id,
         songmid: item.audio_id,
+        albumAudioId: item.album_audio_id,
         source: 'kg',
         interval: formatPlayTime(item.duration / 1000),
         img: null,
@@ -915,6 +909,7 @@ export default {
         albumName: decodeName(item.album_info.album_name),
         albumId: item.album_info.album_id,
         songmid: item.audio_info.audio_id,
+        albumAudioId: item.audio_info.audio_group_id,
         source: 'kg',
         interval: formatPlayTime(parseInt(item.audio_info.timelength) / 1000),
         img: null,

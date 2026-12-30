@@ -16,7 +16,7 @@ export default () => {
     if (!listInfo) return
     void openSaveDir({
       title: t('lists__export_part_desc'),
-      defaultPath: `lx_list_part_${filterFileName(listInfo.name)}.lxmc`,
+      defaultPath: `visoncube_music_list_part_${filterFileName(listInfo.name)}.lxmc`,
     }).then(async result => {
       if (result.canceled || !result.filePath) return
       void window.lx.worker.main.saveLxConfigFile(result.filePath, {
